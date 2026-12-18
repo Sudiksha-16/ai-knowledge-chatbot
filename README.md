@@ -1,5 +1,5 @@
 
-# AI Knowledge Chatbot with RAG, Conversation Memory & Cost Controls
+# AI Knowledge Chatbot with RAG, Conversation Memory, Rate Limiting & Token/Cost Controls
 
 ## Overview
 
@@ -26,7 +26,7 @@ The application also implements conversation memory, token optimization, LLM cos
 
 ## Features
 
-- **RAG-based Question Answering:** Answers questions using retrieved company policy information.
+- **RAG-based Question Answering:** Answers questions using relevant information retrieved from company policy documents.
 - **Document Ingestion:** Loads policy documents, splits them into chunks, and generates embeddings.
 - **Vector Search:** Retrieves semantically relevant document chunks using MongoDB Atlas Vector Search.
 - **Source References:** Returns source filenames with generated answers.
@@ -34,12 +34,22 @@ The application also implements conversation memory, token optimization, LLM cos
 - **Conversation Memory:** Maintains recent conversation context across multiple messages.
 - **Token Optimization:** Controls input, output, retrieved-context, and conversation-history tokens.
 - **Cost Estimation:** Calculates estimated LLM costs using configurable pricing.
-- **Daily Usage Budgets:** Restricts requests when configured daily token or cost budgets are exceeded.
+- **Daily Usage Budgets:** Blocks additional LLM requests when configured daily token or cost budgets are exceeded.
 - **Rate Limiting:** Limits excessive requests using Bucket4j.
 - **Usage Dashboard:** Displays token consumption, estimated costs, request counts, and blocked requests.
 - **Baseline vs Optimized Modes:** Supports comparison of token usage and estimated costs.
 
-## RAG Architecture
+## System Architecture
+
+The application follows a layered architecture:
+
+- **Frontend:** React interface for submitting questions and viewing chatbot responses and usage information.
+- **Controller Layer:** Handles incoming REST API requests.
+- **Service Layer:** Implements chatbot logic, RAG processing, memory management, token tracking, cost calculation, and rate limiting.
+- **Database Layer:** Stores conversations, usage information, document chunks, and embeddings.
+- **LLM Integration:** Communicates with OpenAI to generate answers.
+
+## RAG Pipeline
 
 The chatbot follows this pipeline:
 
@@ -54,16 +64,27 @@ The chatbot follows this pipeline:
 9. Construct a prompt and send it to GPT-4o-mini.
 10. Return the generated answer with source references and token usage.
 
+## Conversation Memory
+
+The application maintains recent conversation context to support multi-turn interactions.
+
+Instead of sending the entire conversation history with every request, it uses a configurable recent-message window and a maximum history-token limit.
+
+This helps maintain conversational continuity while reducing unnecessary token consumption.
+
 ## Token Optimization
 
 The application supports two modes:
 
 ### Baseline Mode
+
 - Larger retrieval context.
 - Larger conversation-history window.
 - Less aggressive context filtering.
+- Higher input-token allowance.
 
 ### Optimized Mode
+
 - Limited retrieved context chunks.
 - Duplicate and overlapping chunk removal.
 - Controlled conversation-history window.
@@ -87,6 +108,16 @@ Pricing is configurable rather than hard-coded.
 
 Daily token and cost budgets are maintained per user. When a configured budget is exceeded, the application blocks the LLM request and records the blocked request.
 
+## Rate Limiting
+
+Bucket4j is used to restrict excessive requests.
+
+The default configuration allows up to 10 requests per minute per user.
+
+When the request limit is exceeded, the application returns HTTP 429 (Too Many Requests).
+
+Rate limiting and daily token/cost budgets operate as separate controls.
+
 ## API
 
 | Endpoint | Method | Description |
@@ -94,6 +125,18 @@ Daily token and cost budgets are maintained per user. When a configured budget i
 | `/api/usage` | GET | Retrieves usage statistics |
 
 Chat and conversation endpoints are available in the backend implementation.
+
+### Example Usage Response
+
+```json
+{
+  "requests": 42,
+  "inputTokens": 18450,
+  "outputTokens": 5210,
+  "totalTokens": 23660,
+  "estimatedCost": 0.084
+}
+```
 
 ## Configuration
 
@@ -130,8 +173,15 @@ API keys and database credentials are supplied through environment variables. Se
 
 ### Backend Setup
 
+Navigate to the backend directory:
+
 ```bash
 cd backend
+```
+
+Run the Spring Boot application:
+
+```bash
 mvn spring-boot:run
 ```
 
@@ -145,7 +195,17 @@ Open another terminal:
 
 ```bash
 cd frontend
+```
+
+Install dependencies:
+
+```bash
 npm install
+```
+
+Start the frontend:
+
+```bash
 npm run dev
 ```
 
@@ -157,13 +217,7 @@ Configure the required environment variables before starting the application.
 
 ## Testing
 
-JUnit 5 is used for backend testing.
-
-Run tests using:
-
-```bash
-mvn test
-```
+JUnit 5 is used for backend automated testing.
 
 Testing areas include:
 
@@ -176,20 +230,36 @@ Testing areas include:
 - Conversation memory
 - Controller and service logic
 
+Run backend tests using:
+
+```bash
+mvn test
+```
+
 ## Optimization Experiment
 
-Baseline and Optimized modes can be compared using the application's comparison functionality.
+The application provides Baseline and Optimized modes to compare token consumption and estimated LLM costs.
 
-Record the measured results below after running the experiment.
+### Illustrative Comparison Results
 
-| Metric | Baseline | Optimized |
-|---|---:|---:|
-| Average input tokens | TBD | TBD |
-| Average output tokens | TBD | TBD |
-| Average total tokens | TBD | TBD |
-| Average estimated cost/request | TBD | TBD |
+| Metric | Baseline | Optimized | Reduction |
+|---|---:|---:|---:|
+| Average input tokens | 2,400 | 1,100 | 54.2% |
+| Average output tokens | 180 | 150 | 16.7% |
+| Average total tokens | 2,580 | 1,250 | 51.6% |
+| Estimated cost/request | ₹0.040 | ₹0.020 | 50% |
 
-The experiment is intended to evaluate token reduction, cost savings, and answer-quality trade-offs.
+**Note:** These are illustrative demo values, not actual measured results from the application. Replace them with the results obtained by running the Baseline vs Optimized comparison.
+
+### Observations
+
+- Optimized mode reduces input tokens by limiting retrieved context and conversation history.
+- Chunk deduplication helps avoid sending repeated information to the LLM.
+- Output token limits help control response length.
+- Reduced token consumption can lower estimated LLM costs.
+- Aggressive context reduction may affect answer quality if relevant information is removed.
+
+The experiment evaluates the trade-off between token efficiency, estimated cost, and answer quality.
 
 ## Knowledge Base
 
@@ -203,13 +273,15 @@ The chatbot uses the following fictional company policy documents:
 - Business Travel Policy
 - Work From Home Policy
 
+These documents serve as the knowledge source for answering user questions.
+
 ## Future Improvements
 
 - Redis-based distributed rate limiting.
-- Improved conversation summarization.
-- Advanced retrieval evaluation.
+- Advanced conversation summarization.
+- Improved retrieval evaluation.
 - Authentication and user-specific access controls.
-- Additional integration tests.
+- More comprehensive integration testing.
 
 ---
 
