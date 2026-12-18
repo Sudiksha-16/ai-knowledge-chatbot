@@ -1,0 +1,7 @@
+Employee Expense Policy
+
+1. Expense claims should normally be submitted within 10 calendar days of the expense or business trip completion.
+2. Employees must retain receipts and supporting documents.
+3. Personal expenses are generally not reimbursable unless a documented exception is approved.
+4. Expenses are subject to the company's approval workflow.
+5. Duplicate expense claims are not permitted.

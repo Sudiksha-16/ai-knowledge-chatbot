@@ -1,0 +1,94 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: knowledge-chatbot
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/knowledge_chatbot}
+      auto-index-creation: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+ai:
+  provider: openai
+  model: ${OPENAI_MODEL:gpt-4o-mini}
+  embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+  embedding-dimensions: ${OPENAI_EMBEDDING_DIMENSIONS:1536}
+  vector-index-name: ${MONGODB_VECTOR_INDEX_NAME:knowledge_chunks_vector_index}
+  api-key: ${OPENAI_API_KEY:}
+  base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+  connect-timeout-seconds: 10
+  read-timeout-seconds: 30
+
+  max-input-tokens: 4000
+  max-output-tokens: 500
+  max-context-chunks: 5
+  max-history-tokens: 1200
+
+  retrieval:
+    top-k: 5
+    num-candidates: 50
+    chunk-size: 500
+    chunk-overlap: 50
+    min-similarity: 0.25
+    overlap-threshold: 0.70
+
+  memory:
+    recent-exchanges: 5
+
+  baseline:
+    top-k: 12
+    max-context-chunks: 12
+    max-history-tokens: 2500
+    max-input-tokens: 8000
+    max-output-tokens: 800
+    recent-exchanges: 20
+    deduplication-enabled: false
+    summarization-enabled: false
+
+  ingestion:
+    knowledge-base-path: ${KNOWLEDGE_BASE_PATH:../knowledge-base}
+    run-on-startup: ${AI_INGEST_ON_STARTUP:true}
+    fail-fast: false
+    allowed-files:
+      - Employee_Benefits_Policy.txt
+      - Employee_Expense_Policy.txt
+      - IT_Support_Policy.txt
+      - Employee_Leave_Policy.txt
+      - Security_Awareness_Policy.txt
+      - Business_Travel_Policy.txt
+      - Work_From_Home_Policy.txt
+
+  pricing:
+    input-cost-per-1k-tokens: ${AI_INPUT_COST_PER_1K:0.0}
+    output-cost-per-1k-tokens: ${AI_OUTPUT_COST_PER_1K:0.0}
+    embedding-cost-per-1k-tokens: ${AI_EMBEDDING_COST_PER_1K:0.0}
+    currency: ${AI_PRICING_CURRENCY:INR}
+
+  budget:
+    max-daily-tokens-per-user: ${AI_MAX_DAILY_TOKENS_PER_USER:10000}
+    max-daily-cost-per-user: ${AI_MAX_DAILY_COST_PER_USER:0.10}
+
+  rate-limit:
+    requests-per-minute: ${AI_RATE_LIMIT_REQUESTS_PER_MINUTE:10}
+    refill-period-seconds: 60
+
+app:
+  security:
+    trust-upstream-user-header: ${APP_TRUST_UPSTREAM_USER_HEADER:false}
+    upstream-user-header: X-Authenticated-User
+    demo-user-id: ${APP_DEMO_USER_ID:demo-user}
+    cors-allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+logging:
+  level:
+    com.example.knowledgechatbot: INFO

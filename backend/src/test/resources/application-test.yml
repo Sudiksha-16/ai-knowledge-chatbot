@@ -1,0 +1,28 @@
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/knowledge_chatbot_test
+
+ai:
+  api-key: test-key
+  ingestion:
+    knowledge-base-path: ../knowledge-base
+    run-on-startup: false
+    fail-fast: false
+  pricing:
+    input-cost-per-1k-tokens: 0.001
+    output-cost-per-1k-tokens: 0.002
+    embedding-cost-per-1k-tokens: 0.0001
+    currency: INR
+  budget:
+    max-daily-tokens-per-user: 10000
+    max-daily-cost-per-user: 0.10
+  rate-limit:
+    requests-per-minute: 10
+    refill-period-seconds: 60
+
+app:
+  security:
+    trust-upstream-user-header: false
+    demo-user-id: demo-user
+    cors-allowed-origins: http://localhost:5173

@@ -1,0 +1,7 @@
+IT Support Policy
+
+1. Standard IT support tickets should be acknowledged within 1 business day.
+2. Critical incidents must be reported immediately through the emergency IT support channel, and an IT ticket must also be created.
+3. IT will never ask employees to disclose their passwords.
+4. Access requests must be submitted through the approved IT request process.
+5. Suspected security incidents must be reported promptly through the approved security reporting process.

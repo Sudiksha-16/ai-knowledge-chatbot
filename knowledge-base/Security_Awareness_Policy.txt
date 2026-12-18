@@ -1,0 +1,7 @@
+Security Awareness Policy
+
+1. Suspected phishing emails must be reported immediately through the approved security reporting channel.
+2. Confidential company information must not be pasted into external AI services unless the service and use case have been approved.
+3. Passwords and authentication secrets must never be shared with other people.
+4. Internal and confidential documents should not be uploaded to public websites or repositories.
+5. Suspected security incidents must be reported promptly through the approved security process.
