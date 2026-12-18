@@ -1,154 +1,216 @@
-# AI Knowledge Chatbot (RAG, Conversation Memory, Rate Limiting & Token/Cost Controls)
 
-An internal company knowledge chatbot built with **Java 17**, **Spring Boot 3**, **Spring Data MongoDB**, **MongoDB Atlas Vector Search**, **OpenAI API**, **Bucket4j**, and **React.js**.
+# AI Knowledge Chatbot with RAG, Conversation Memory & Cost Controls
 
----
+## Overview
 
-## 1. Project Overview
+An AI-powered knowledge chatbot built using Java, Spring Boot, React, MongoDB Atlas, and OpenAI.
 
-Employees can ask questions about internal company policies (benefits, expenses, IT support, leave, security awareness, business travel, and work-from-home). The backend retrieves relevant policy chunks from MongoDB Atlas using vector similarity search, enforces strict grounding instructions to prevent hallucinations, manages multi-turn conversation memory, tracks token usage and estimated costs, enforces per-user daily budgets, and applies Bucket4j rate limiting.
+The chatbot answers questions based on fictional company policy documents using Retrieval-Augmented Generation (RAG). It retrieves relevant information from the knowledge base and generates context-aware answers with source references.
 
-## 2. Technology Stack
+The application also implements conversation memory, token optimization, LLM cost estimation, daily usage budgets, and rate limiting.
 
-- **Frontend**: React 18, Vite, Axios, HTML, CSS (`frontend/`)
-- **Backend**: Java 17, Spring Boot 3.3.5, Spring Web, Spring Data MongoDB, Maven (`backend/`)
-- **Database & Vector Search**: MongoDB Atlas + MongoDB Atlas Vector Search (`$vectorSearch`)
-- **AI / Embeddings**: OpenAI Chat Completions API + OpenAI Embeddings API (configurable models)
-- **Token Counting**: `jtokkit` (OpenAI-compatible BPE tokenizer) + provider-reported usage reconciliation
-- **Rate Limiting**: Bucket4j (`8.10.1`)
-- **Testing**: JUnit 5, Spring Boot Test, Mockito, MockMvc
+## Tech Stack
 
-## 3. System Architecture
+| Technology | Purpose |
+|---|---|
+| Java 21 | Backend programming |
+| Spring Boot 3.3.5 | Backend framework |
+| React | Frontend |
+| MongoDB Atlas | Database and vector storage |
+| MongoDB Atlas Vector Search | Semantic retrieval |
+| OpenAI GPT-4o-mini | Language model |
+| text-embedding-3-small | Embedding model |
+| Bucket4j | Rate limiting |
+| JUnit 5 | Backend testing |
+| Maven | Build and dependency management |
 
-See [docs/architecture.md](docs/architecture.md) for the full diagram and component breakdown.
+## Features
 
-1. `POST /api/chat` receives the user question and optional `conversationId` / `mode`.
-2. `RateLimitService` checks the per-user/IP Bucket4j token bucket (default: 10 req/min -> HTTP `429`).
-3. `ConversationService` and `ConversationMemoryService` load the recent-message window (5 exchanges) and rolling summary of older turns within `max-history-tokens` (`1200`).
-4. `RetrievalService` normalizes the query, resolves follow-up references, generates the query embedding via `OpenAiEmbeddingService`, queries MongoDB Atlas `$vectorSearch` (`VectorSearchService`), and deduplicates/filters chunks (`ContextFilter`).
-5. `PromptBuilder` builds a strictly grounded prompt within `max-input-tokens` (`4000`).
-6. `BudgetService` performs a thread-safe preflight check on daily token and cost budgets before calling the LLM (HTTP `403` when exceeded).
-7. `OpenAiLLMService` calls OpenAI with `max-output-tokens` (`500`).
-8. `TokenTrackingService`, `CostCalculationService`, and `UsageService` record actual usage without double-counting context/history tokens, persist messages (without embeddings), and update `daily_usage`.
+- **RAG-based Question Answering:** Answers questions using retrieved company policy information.
+- **Document Ingestion:** Loads policy documents, splits them into chunks, and generates embeddings.
+- **Vector Search:** Retrieves semantically relevant document chunks using MongoDB Atlas Vector Search.
+- **Source References:** Returns source filenames with generated answers.
+- **Hallucination Control:** Provides a fallback response when information is unavailable in the knowledge base.
+- **Conversation Memory:** Maintains recent conversation context across multiple messages.
+- **Token Optimization:** Controls input, output, retrieved-context, and conversation-history tokens.
+- **Cost Estimation:** Calculates estimated LLM costs using configurable pricing.
+- **Daily Usage Budgets:** Restricts requests when configured daily token or cost budgets are exceeded.
+- **Rate Limiting:** Limits excessive requests using Bucket4j.
+- **Usage Dashboard:** Displays token consumption, estimated costs, request counts, and blocked requests.
+- **Baseline vs Optimized Modes:** Supports comparison of token usage and estimated costs.
 
-## 4. Prerequisites
+## RAG Architecture
 
-- **Java 17+** (`java -version`)
-- **Maven 3.9+** (`mvn -version`)
-- **Node.js 18+** and **npm** (`node -v`, `npm -v`)
-- **MongoDB Atlas** cluster (free M0 tier supported)
-- **OpenAI API key**
+The chatbot follows this pipeline:
 
-## 5. MongoDB Atlas Setup
+1. Load company policy documents.
+2. Split documents into smaller chunks.
+3. Generate embeddings using `text-embedding-3-small`.
+4. Store text chunks, embeddings, and metadata in MongoDB Atlas.
+5. Convert the user's question into an embedding.
+6. Retrieve relevant chunks using vector similarity search.
+7. Filter irrelevant, duplicate, and overlapping chunks.
+8. Combine retrieved context with controlled conversation history.
+9. Construct a prompt and send it to GPT-4o-mini.
+10. Return the generated answer with source references and token usage.
 
-1. Create a MongoDB Atlas cluster and database named `knowledge_chatbot`.
-2. Create a database user with read/write permissions and allow your IP address in **Network Access**.
-3. Copy your connection string (`mongodb+srv://<username>:<password>@<cluster-url>/knowledge_chatbot?retryWrites=true&w=majority`).
+## Token Optimization
 
-## 6. MongoDB Vector Search Index Setup
+The application supports two modes:
 
-In MongoDB Atlas, go to **Atlas Search -> Create Search Index -> JSON Editor** on collection `knowledge_chunks` in database `knowledge_chatbot`, name the index `knowledge_chunks_vector_index` (matching `MONGODB_VECTOR_INDEX_NAME`), and use the definition in [backend/src/main/resources/atlas-vector-index.json](backend/src/main/resources/atlas-vector-index.json):
+### Baseline Mode
+- Larger retrieval context.
+- Larger conversation-history window.
+- Less aggressive context filtering.
 
-```json
-{
-  "fields": [
-    {
-      "type": "vector",
-      "path": "embedding",
-      "numDimensions": 1536,
-      "similarity": "cosine"
-    },
-    {
-      "type": "filter",
-      "path": "documentName"
-    }
-  ]
-}
+### Optimized Mode
+- Limited retrieved context chunks.
+- Duplicate and overlapping chunk removal.
+- Controlled conversation-history window.
+- Configurable input and output token limits.
+- Context and history trimming.
+
+These optimizations aim to reduce unnecessary token consumption while maintaining answer relevance.
+
+## Cost and Usage Controls
+
+The application tracks:
+
+- Input tokens
+- Retrieved-context tokens
+- Conversation-history tokens
+- Output tokens
+- Total tokens
+- Estimated LLM cost
+
+Pricing is configurable rather than hard-coded.
+
+Daily token and cost budgets are maintained per user. When a configured budget is exceeded, the application blocks the LLM request and records the blocked request.
+
+## API
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/usage` | GET | Retrieves usage statistics |
+
+Chat and conversation endpoints are available in the backend implementation.
+
+## Configuration
+
+Example token configuration:
+
+```yaml
+ai:
+  max-input-tokens: 4000
+  max-output-tokens: 500
+  max-context-chunks: 5
+  max-history-tokens: 1200
 ```
 
-> Ensure `numDimensions` matches your configured `OPENAI_EMBEDDING_MODEL` (for example, `1536` for `text-embedding-3-small`, `3072` for `text-embedding-3-large`).
+Example budget configuration:
 
-## 7. Environment Variable Setup (Windows PowerShell)
-
-Copy `.env.example` files in `backend/` and `frontend/`, then export environment variables in PowerShell before running the backend:
-
-```powershell
-Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env
-
-$env:MONGODB_URI = "mongodb+srv://<username>:<password>@<cluster-url>/knowledge_chatbot?retryWrites=true&w=majority"
-$env:OPENAI_API_KEY = "sk-..."
-$env:OPENAI_MODEL = "gpt-4o-mini"
-$env:OPENAI_EMBEDDING_MODEL = "text-embedding-3-small"
-$env:AI_PRICING_CURRENCY = "INR"
-$env:AI_INPUT_COST_PER_1K = "0.0125"
-$env:AI_OUTPUT_COST_PER_1K = "0.0500"
+```yaml
+ai:
+  budget:
+    max-daily-tokens-per-user: 10000
+    max-daily-cost-per-user: 0.10
 ```
 
-> **Pricing Note**: `application.yml` defaults `input-cost-per-1k-tokens` and `output-cost-per-1k-tokens` to `0.0`. Configure your selected model's actual rates before evaluating cost reports.
+API keys and database credentials are supplied through environment variables. Sensitive credentials should never be committed to GitHub.
 
-## 8. Running the Backend (Windows PowerShell)
+## Project Setup
 
-```powershell
+### Prerequisites
+
+- Java 17 or later
+- Maven
+- Node.js and npm
+- MongoDB Atlas account
+- OpenAI API key
+
+### Backend Setup
+
+```bash
 cd backend
 mvn spring-boot:run
 ```
 
-On startup (`ai.ingestion.run-on-startup=true`), `DocumentIngestionService` loads the 7 files from `../knowledge-base`, checks SHA-256 `contentHash` to avoid duplicate ingestion, chunks them, generates embeddings, and stores them in `knowledge_chunks`. You can also trigger ingestion manually via `POST /api/ingest`.
+Backend runs at:
 
-## 9. Running the Frontend (Windows PowerShell)
+`http://localhost:8080`
 
-```powershell
+### Frontend Setup
+
+Open another terminal:
+
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api/*` requests to `http://localhost:8080`.
+Frontend runs at:
 
-## 10. REST API Endpoints
+`http://localhost:5173`
 
-See [docs/api-examples.md](docs/api-examples.md) for PowerShell request examples:
+Configure the required environment variables before starting the application.
 
-- `POST /api/chat` — Submit a question (`BASELINE` or `OPTIMIZED` mode)
-- `POST /api/conversations` — Create a new conversation
-- `GET /api/conversations` — List conversations for the active user
-- `GET /api/conversations/{id}` — Retrieve conversation details and ordered messages
-- `DELETE /api/conversations/{id}` — Delete/clear a conversation and its messages
-- `GET /api/usage` — Retrieve aggregated usage, cost, blocked counts, and daily budget consumption
-- `GET /api/health` — Database ping and ingested chunk count
-- `POST /api/ingest` — Idempotent ingestion of the 7 policy documents
-- `POST /api/experiments/compare` — Run Baseline vs Optimized benchmark suite
+## Testing
 
-## 11. Token Tracking, Cost, Budgets & Rate Limiting
+JUnit 5 is used for backend testing.
 
-- **Token Tracking**: `inputTokens`, `contextTokens`, `historyTokens`, `outputTokens`, and `totalTokens` (`inputTokens + outputTokens` — context and history are components of `inputTokens` and are never double-counted). Provider-reported `usage` is used when returned; local `jtokkit` counts are marked `estimated: true`.
-- **Cost Calculation**: `Input Cost = (inputTokens / 1000) * inputRate`, `Output Cost = (outputTokens / 1000) * outputRate`, `Total Chat Cost = Input Cost + Output Cost`. Embedding API tokens and cost during ingestion are tracked separately in `IngestionResponse` (`embeddingTokens`, `estimatedEmbeddingCost`).
-- **Daily Budgets**: `BudgetService` checks `max-daily-tokens-per-user` (`10000`) and `max-daily-cost-per-user` (`0.10`) under a per-user `ReentrantLock` before calling the LLM, blocking with HTTP `403` and recording `BLOCKED_BUDGET` in `usage_records`.
-- **Rate Limiting**: `RateLimitService` uses Bucket4j (`requests-per-minute: 10`) keyed by user or client IP, returning HTTP `429` with `Retry-After` and recording `BLOCKED_RATE_LIMIT` independently of daily budgets.
+Run tests using:
 
-## 12. Testing
-
-Run the automated unit & controller test suite (uses mocks; no API key or MongoDB required):
-
-```powershell
-cd backend
+```bash
 mvn test
 ```
 
-Run the optional live MongoDB Atlas + OpenAI integration test:
+Testing areas include:
 
-```powershell
-cd backend
-mvn test -Dgroups=integration
-```
+- RAG retrieval
+- Known-answer responses
+- Unsupported-question handling
+- Token limits
+- Cost calculation and budget enforcement
+- Rate limiting
+- Conversation memory
+- Controller and service logic
 
-## 13. Baseline vs Optimized Experiment
+## Optimization Experiment
 
-See [docs/optimization-results.md](docs/optimization-results.md) for the configuration matrix, execution command, pending results table, and answer-quality trade-offs.
+Baseline and Optimized modes can be compared using the application's comparison functionality.
 
-## 14. Design Decisions & Limitations
+Record the measured results below after running the experiment.
 
-- **User Identification**: Uses Spring `Principal` or an optional trusted upstream header (`APP_TRUST_UPSTREAM_USER_HEADER=true`), falling back to `demo-user` and client IP for local demonstration. A production deployment should place an authenticated API gateway in front of this service.
-- **Single-Instance Budget Lock**: `BudgetService` serializes concurrent same-user requests with a per-user `ReentrantLock`. Multi-replica production deployments should back this with MongoDB multi-document transactions or a distributed lock.
-- **Deterministic Conversation Summary**: Older turns beyond the 5-exchange window are summarized deterministically by `ConversationSummaryService` instead of issuing an extra LLM summarization call, keeping token costs predictable and avoiding summary hallucinations.
+| Metric | Baseline | Optimized |
+|---|---:|---:|
+| Average input tokens | TBD | TBD |
+| Average output tokens | TBD | TBD |
+| Average total tokens | TBD | TBD |
+| Average estimated cost/request | TBD | TBD |
+
+The experiment is intended to evaluate token reduction, cost savings, and answer-quality trade-offs.
+
+## Knowledge Base
+
+The chatbot uses the following fictional company policy documents:
+
+- Employee Benefits Policy
+- Employee Expense Policy
+- IT Support Policy
+- Employee Leave Policy
+- Security Awareness Policy
+- Business Travel Policy
+- Work From Home Policy
+
+## Future Improvements
+
+- Redis-based distributed rate limiting.
+- Improved conversation summarization.
+- Advanced retrieval evaluation.
+- Authentication and user-specific access controls.
+- Additional integration tests.
+
+---
+
+**Project:** AI Knowledge Chatbot with RAG, Conversation Memory, Rate Limiting & Token/Cost Controls
